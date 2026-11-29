@@ -129,6 +129,63 @@
 		saveDraft(next);
 		drafts = listDrafts();
 		saveStatus = `Tersimpan (rev ${next.revision})`;
+
+		// Background sync to Supabase /api/drafts when configured (no-op in local-only mode)
+		void fetch('/api/drafts', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ document: next })
+		})
+			.then(async (res) => {
+				if (res.status === 409) {
+					saveStatus = 'Konflik revisi di server — muat ulang';
+				}
+			})
+			.catch(() => {
+				// Offline / local-only fallback already saved to localStorage
+			});
+	}
+
+	function handleGlobalKeydown(e: KeyboardEvent) {
+		if (view !== 'editor' || !doc || !activeSlide) return;
+		const tag = (e.target as HTMLElement | null)?.tagName;
+		const isEditingField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+			e.preventDefault();
+			if (e.shiftKey) redo();
+			else undo();
+			return;
+		}
+		if (isEditingField) return;
+
+		if (e.key === 'Escape') {
+			selectedElementId = null;
+			return;
+		}
+		if (!selectedElementId) return;
+
+		if (e.key === 'Delete' || e.key === 'Backspace') {
+			e.preventDefault();
+			commitDoc(removeSlideElement(doc, activeSlide.id, selectedElementId));
+			selectedElementId = null;
+			return;
+		}
+
+		const step = e.shiftKey ? 24 : 8;
+		if (e.key === 'ArrowLeft') {
+			e.preventDefault();
+			patchSelected((el) => ({ ...el, x: el.x - step }));
+		} else if (e.key === 'ArrowRight') {
+			e.preventDefault();
+			patchSelected((el) => ({ ...el, x: el.x + step }));
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			patchSelected((el) => ({ ...el, y: el.y - step }));
+		} else if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			patchSelected((el) => ({ ...el, y: el.y + step }));
+		}
 	}
 
 	function undo() {
@@ -383,6 +440,8 @@
 		}
 	}
 </script>
+
+<svelte:window onkeydown={handleGlobalKeydown} />
 
 <div class="min-h-screen flex flex-col bg-zinc-950 text-zinc-100">
 	<!-- Top bar -->
