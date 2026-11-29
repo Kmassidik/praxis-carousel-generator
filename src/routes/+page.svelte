@@ -54,6 +54,12 @@
 
 	type ViewMode = 'setup' | 'outline' | 'editor';
 
+	const EXAMPLE_TOPICS = [
+		'5 kesalahan skincare pagi yang bikin kulit cepat kusam',
+		'Cara bikin hook Instagram yang bikin orang berhenti scroll',
+		'Framework konten edukasi untuk brand lokal tanpa hard selling'
+	];
+
 	let view = $state<ViewMode>('setup');
 	let drafts = $state<CarouselDoc[]>([]);
 
@@ -79,6 +85,7 @@
 	let historyPast = $state<CarouselDoc[]>([]);
 	let historyFuture = $state<CarouselDoc[]>([]);
 	let saveStatus = $state('Tersimpan');
+	let canvasZoom = $state(0.44);
 
 	// Step 5: Preview & Export modal
 	let showExportModal = $state(false);
@@ -87,16 +94,7 @@
 	let exportProgress = $state('');
 	let exportStageRef = $state<HTMLDivElement | null>(null);
 
-	let activeSlide = $derived(
-		doc ? (doc.slides.find((s) => s.id === activeSlideId) ?? doc.slides[0] ?? null) : null
-	);
-	let selectedElement = $derived(
-		activeSlide && selectedElementId
-			? (activeSlide.elements.find((e) => e.id === selectedElementId) ?? null)
-			: null
-	);
-
-	// Phase 2 & 3 state (Brand Kit, Pillars, Calendar, Performance)
+	// Phase 2 & 3 state
 	let brandKit = $state<BrandKit>(DEFAULT_BRAND_KIT);
 	let showBrandKitModal = $state(false);
 	let brandContrast = $derived(auditBrandContrast(brandKit));
@@ -110,6 +108,15 @@
 	let perfReach = $state(0);
 	let perfLikes = $state(0);
 	let perfSaves = $state(0);
+
+	let activeSlide = $derived(
+		doc ? (doc.slides.find((s) => s.id === activeSlideId) ?? doc.slides[0] ?? null) : null
+	);
+	let selectedElement = $derived(
+		activeSlide && selectedElementId
+			? (activeSlide.elements.find((e) => e.id === selectedElementId) ?? null)
+			: null
+	);
 
 	onMount(() => {
 		drafts = listDrafts();
@@ -128,22 +135,17 @@
 		saveStatus = 'Menyimpan...';
 		saveDraft(next);
 		drafts = listDrafts();
-		saveStatus = `Tersimpan (rev ${next.revision})`;
+		saveStatus = `Tersimpan · rev ${next.revision}`;
 
-		// Background sync to Supabase /api/drafts when configured (no-op in local-only mode)
 		void fetch('/api/drafts', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ document: next })
 		})
-			.then(async (res) => {
-				if (res.status === 409) {
-					saveStatus = 'Konflik revisi di server — muat ulang';
-				}
+			.then((res) => {
+				if (res.status === 409) saveStatus = 'Konflik revisi di server';
 			})
-			.catch(() => {
-				// Offline / local-only fallback already saved to localStorage
-			});
+			.catch(() => {});
 	}
 
 	function handleGlobalKeydown(e: KeyboardEvent) {
@@ -347,7 +349,7 @@
 				w: 880,
 				h: 160,
 				z: 10,
-				text: 'Teks baru — klik untuk edit',
+				text: 'Teks baru — edit di panel kanan',
 				style: {
 					fontFamily: 'Plus Jakarta Sans',
 					fontSize: 36,
@@ -432,7 +434,7 @@
 				const pdfBlob = await buildPdfBundle(rendered);
 				triggerDownload(pdfBlob, `${slug}-${doc.aspect.replace(':', 'x')}.pdf`);
 			}
-			exportProgress = `Selesai (${rendered[0]?.width}×${rendered[0]?.height} px)`;
+			exportProgress = `Selesai · ${rendered[0]?.width}×${rendered[0]?.height} px`;
 		} catch (err) {
 			exportProgress = err instanceof Error ? `Gagal: ${err.message}` : 'Gagal export';
 		} finally {
@@ -444,49 +446,102 @@
 <svelte:window onkeydown={handleGlobalKeydown} />
 
 <div class="min-h-screen flex flex-col bg-zinc-950 text-zinc-100">
-	<!-- Top bar -->
-	<header class="h-14 border-b border-zinc-800 px-4 flex items-center justify-between bg-zinc-950/90 backdrop-blur sticky top-0 z-30">
-		<div class="flex items-center gap-3">
+	<!-- Sleek Studio Header -->
+	<header class="h-14 border-b border-zinc-800/80 px-5 flex items-center justify-between bg-zinc-950/90 backdrop-blur-md sticky top-0 z-30">
+		<div class="flex items-center gap-4">
 			<button
 				type="button"
 				onclick={() => (view = 'setup')}
-				class="font-bold tracking-tight text-sm px-2.5 py-1 rounded-md bg-indigo-600 text-white"
+				class="flex items-center gap-2.5 group"
 			>
-				Praxis Carousel
+				<div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20 text-xs font-extrabold text-white">
+					P
+				</div>
+				<span class="font-bold tracking-tight text-sm text-zinc-100 group-hover:text-white">
+					Praxis <span class="text-zinc-500 font-medium">Carousel</span>
+				</span>
 			</button>
+
+			<!-- Stepper Pill -->
+			<nav class="hidden md:flex items-center gap-1 bg-zinc-900/90 border border-zinc-800/80 rounded-full p-1 text-[11px]">
+				<button
+					type="button"
+					onclick={() => (view = 'setup')}
+					class="px-3 py-1 rounded-full font-medium transition {view === 'setup'
+						? 'bg-zinc-800 text-white shadow-sm'
+						: 'text-zinc-400 hover:text-zinc-200'}"
+				>
+					1. Setup
+				</button>
+				<button
+					type="button"
+					disabled={!outline}
+					onclick={() => outline && (view = 'outline')}
+					class="px-3 py-1 rounded-full font-medium transition disabled:opacity-35 {view === 'outline'
+						? 'bg-zinc-800 text-white shadow-sm'
+						: 'text-zinc-400 hover:text-zinc-200'}"
+				>
+					2. Storyline
+				</button>
+				<button
+					type="button"
+					disabled={!doc}
+					onclick={() => doc && (view = 'editor')}
+					class="px-3 py-1 rounded-full font-medium transition disabled:opacity-35 {view === 'editor'
+						? 'bg-zinc-800 text-white shadow-sm'
+						: 'text-zinc-400 hover:text-zinc-200'}"
+				>
+					3. Studio
+				</button>
+			</nav>
+
 			{#if doc && view === 'editor'}
+				<div class="h-4 w-px bg-zinc-800 hidden sm:block"></div>
 				<input
 					type="text"
 					value={doc.title}
 					oninput={(e) => doc && commitDoc({ ...doc, title: e.currentTarget.value })}
-					class="bg-transparent border border-transparent hover:border-zinc-700 focus:border-indigo-500 rounded px-2 py-1 text-sm font-medium outline-none w-64"
+					class="bg-transparent border border-transparent hover:border-zinc-800 focus:border-indigo-500/70 rounded-md px-2 py-1 text-sm font-medium outline-none w-52 lg:w-64 truncate"
 				/>
-				<span class="text-xs text-zinc-400">{saveStatus}</span>
+				<span class="text-[11px] text-zinc-500 hidden xl:inline">{saveStatus}</span>
 			{/if}
 		</div>
 
 		<div class="flex items-center gap-2">
 			{#if view === 'editor' && doc}
+				<div class="flex items-center rounded-lg border border-zinc-800 bg-zinc-900/80 p-0.5">
+					<button
+						type="button"
+						onclick={undo}
+						disabled={historyPast.length === 0}
+						title="Undo (Cmd+Z)"
+						class="px-2.5 py-1 text-xs rounded-md hover:bg-zinc-800 disabled:opacity-35 transition"
+					>
+						↶ Undo
+					</button>
+					<button
+						type="button"
+						onclick={redo}
+						disabled={historyFuture.length === 0}
+						title="Redo (Cmd+Shift+Z)"
+						class="px-2.5 py-1 text-xs rounded-md hover:bg-zinc-800 disabled:opacity-35 transition"
+					>
+						↷ Redo
+					</button>
+				</div>
 				<button
 					type="button"
-					onclick={undo}
-					disabled={historyPast.length === 0}
-					class="px-2.5 py-1.5 text-xs rounded border border-zinc-800 hover:bg-zinc-800 disabled:opacity-40"
+					onclick={() => (showBrandKitModal = true)}
+					class="px-3 py-1.5 text-xs font-medium rounded-lg border transition {doc.brandKitId
+						? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+						: 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'}"
 				>
-					Undo
-				</button>
-				<button
-					type="button"
-					onclick={redo}
-					disabled={historyFuture.length === 0}
-					class="px-2.5 py-1.5 text-xs rounded border border-zinc-800 hover:bg-zinc-800 disabled:opacity-40"
-				>
-					Redo
+					Brand & Jadwal
 				</button>
 				<button
 					type="button"
 					onclick={() => (showExportModal = true)}
-					class="px-3.5 py-1.5 text-xs font-semibold rounded bg-indigo-500 hover:bg-indigo-400 text-white"
+					class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/20 transition"
 				>
 					Preview & Export
 				</button>
@@ -495,159 +550,189 @@
 	</header>
 
 	{#if generationWarning}
-		<div class="bg-amber-950/60 border-b border-amber-700/50 px-4 py-2 text-xs text-amber-200 flex items-center justify-between">
+		<div class="bg-amber-500/10 border-b border-amber-500/25 px-5 py-2 text-xs text-amber-200 flex items-center justify-between">
 			<span>{generationWarning}</span>
-			<button type="button" onclick={() => (generationWarning = null)} class="underline">Tutup</button>
+			<button type="button" onclick={() => (generationWarning = null)} class="text-amber-300 hover:underline">Tutup</button>
 		</div>
 	{/if}
 
-	<!-- STEP 1: SETUP & DRAFTS -->
+	<!-- STEP 1: SETUP & LIBRARY -->
 	{#if view === 'setup'}
-		<main class="max-w-5xl w-full mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
-			<section class="lg:col-span-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-6 space-y-5">
-				<div>
-					<h1 class="text-xl font-bold">Buat Carousel Baru</h1>
-					<p class="text-sm text-zinc-400 mt-1">
-						Masukkan topik, brief, atau materi yang sudah ada. AI menyusun storyline & desain konsisten yang tetap bisa diedit per objek.
+		<main class="max-w-6xl w-full mx-auto px-5 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
+			<section class="lg:col-span-8 space-y-6">
+				<div class="space-y-2">
+					<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-[11px] font-medium text-indigo-300">
+						AI Carousel Studio · 1080×1350 & 1080×1080
+					</span>
+					<h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+						Ubah ide jadi carousel siap publikasi.
+					</h1>
+					<p class="text-sm text-zinc-400 max-w-2xl">
+						Susun storyline, copywriting tervalidasi fakta, dan desain konsisten yang tetap bisa kamu edit per objek.
 					</p>
 				</div>
 
-				<div class="flex gap-2">
-					{#each [
-						{ id: 'topic', label: 'Dari Topik' },
-						{ id: 'brief', label: 'Dari Brief' },
-						{ id: 'content', label: 'Dari Materi / Artikel' }
-					] as tab}
+				<div class="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-6 space-y-6 shadow-xl">
+					<!-- Source mode tabs -->
+					<div class="inline-flex p-1 rounded-xl bg-zinc-950 border border-zinc-800/80">
+						{#each [
+							{ id: 'topic', label: 'Dari Topik' },
+							{ id: 'brief', label: 'Dari Brief' },
+							{ id: 'content', label: 'Dari Artikel / Materi' }
+						] as tab}
+							<button
+								type="button"
+								onclick={() => (mode = tab.id as SetupInput['mode'])}
+								class="px-4 py-1.5 text-xs font-semibold rounded-lg transition {mode === tab.id
+									? 'bg-indigo-600 text-white shadow'
+									: 'text-zinc-400 hover:text-zinc-200'}"
+							>
+								{tab.label}
+							</button>
+						{/each}
+					</div>
+
+					<!-- Topic / Brief Input -->
+					<div class="space-y-2">
+						<label for="topic-input" class="text-xs font-semibold text-zinc-300">
+							{mode === 'topic' ? 'Topik Carousel' : mode === 'brief' ? 'Brief & Informasi Pendukung' : 'Tempel Artikel / Materi'}
+						</label>
+						<textarea
+							id="topic-input"
+							bind:value={topic}
+							rows={mode === 'topic' ? 3 : 5}
+							placeholder="Ketik ide atau brief di sini..."
+							class="w-full rounded-xl bg-zinc-950 border border-zinc-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 p-3.5 text-sm outline-none transition"
+						></textarea>
+						<div class="flex flex-wrap gap-1.5 pt-1">
+							{#each EXAMPLE_TOPICS as ex}
+								<button
+									type="button"
+									onclick={() => (topic = ex)}
+									class="text-[11px] px-2.5 py-1 rounded-full bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 transition"
+								>
+									✦ {ex}
+								</button>
+							{/each}
+						</div>
+					</div>
+
+					<!-- Visual Style Cards -->
+					<div class="space-y-2">
+						<span class="text-xs font-semibold text-zinc-300">Design Style</span>
+						<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+							{#each STYLE_SETS as st (st.id)}
+								<button
+									type="button"
+									onclick={() => (styleSetId = st.id)}
+									class="p-3.5 rounded-xl border text-left transition space-y-2.5 {styleSetId === st.id
+										? 'border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40'
+										: 'border-zinc-800 bg-zinc-950/80 hover:border-zinc-700'}"
+								>
+									<div class="flex items-center justify-between">
+										<span class="text-xs font-bold text-zinc-100">{st.name}</span>
+										<div class="flex items-center -space-x-1">
+											<span class="w-4 h-4 rounded-full border border-zinc-700" style="background: {st.palette.bg}"></span>
+											<span class="w-4 h-4 rounded-full border border-zinc-700" style="background: {st.palette.accent}"></span>
+											<span class="w-4 h-4 rounded-full border border-zinc-700" style="background: {st.palette.ink}"></span>
+										</div>
+									</div>
+									<p class="text-[11px] text-zinc-400 leading-snug">{st.description}</p>
+								</button>
+							{/each}
+						</div>
+					</div>
+
+					<!-- Aspect & Parameters -->
+					<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+						<label class="space-y-1.5 text-xs">
+							<span class="text-zinc-400 font-medium">Format</span>
+							<select bind:value={aspect} class="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-2.5 text-xs">
+								<option value="4:5">Portrait 4:5 (1080×1350)</option>
+								<option value="1:1">Square 1:1 (1080×1080)</option>
+							</select>
+						</label>
+						<label class="space-y-1.5 text-xs">
+							<span class="text-zinc-400 font-medium">Jumlah Slide</span>
+							<input
+								type="number"
+								min="3"
+								max="15"
+								bind:value={slideCount}
+								class="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-2.5 text-xs"
+							/>
+						</label>
+						<label class="space-y-1.5 text-xs">
+							<span class="text-zinc-400 font-medium">Objective</span>
+							<select bind:value={objective} class="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-2.5 text-xs">
+								<option value="education">Edukasi</option>
+								<option value="awareness">Awareness</option>
+								<option value="engagement">Engagement</option>
+								<option value="leads">Leads</option>
+								<option value="sales">Penjualan</option>
+							</select>
+						</label>
+						<label class="space-y-1.5 text-xs">
+							<span class="text-zinc-400 font-medium">Content Pillar</span>
+							<select
+								bind:value={selectedPillarId}
+								onchange={() => {
+									const p = pillars.find((x) => x.id === selectedPillarId);
+									if (p && !topic.trim()) topic = p.name;
+								}}
+								class="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-2.5 text-xs"
+							>
+								<option value="">Tanpa pillar</option>
+								{#each pillars as p (p.id)}
+									<option value={p.id}>{p.name}</option>
+								{/each}
+							</select>
+						</label>
+					</div>
+
+					<div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-zinc-800/80">
+						<label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+							<input type="checkbox" bind:checked={includeCaption} class="rounded accent-indigo-500" />
+							Sertakan caption & hashtag Instagram
+						</label>
+
 						<button
 							type="button"
-							onclick={() => (mode = tab.id as SetupInput['mode'])}
-							class="px-3 py-1.5 text-xs font-medium rounded-lg border {mode === tab.id
-								? 'bg-indigo-600 border-indigo-500 text-white'
-								: 'border-zinc-800 text-zinc-300 hover:bg-zinc-800'}"
+							disabled={busy || topic.trim().length < 2}
+							onclick={handleGenerateOutline}
+							class="px-6 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition"
 						>
-							{tab.label}
+							{busy ? 'Menyusun storyline...' : 'Generate Storyline & Hook →'}
 						</button>
-					{/each}
+					</div>
 				</div>
-
-				<div class="space-y-1.5">
-					<label for="topic-input" class="text-xs font-medium text-zinc-300">
-						{mode === 'topic' ? 'Topik Carousel' : mode === 'brief' ? 'Brief & Informasi Pendukung' : 'Tempel Artikel / Materi'}
-					</label>
-					<textarea
-						id="topic-input"
-						bind:value={topic}
-						rows={mode === 'topic' ? 3 : 6}
-						placeholder="Contoh: 5 kesalahan skincare pagi yang bikin kulit cepat kusam"
-						class="w-full rounded-lg bg-zinc-950 border border-zinc-800 focus:border-indigo-500 p-3 text-sm outline-none"
-					></textarea>
-					<p class="text-[11px] text-zinc-500">
-						Disiplin fakta aktif (HR-05): sistem tidak akan mengarang angka, statistik, atau sumber di luar inputmu.
-					</p>
-				</div>
-
-				<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-					<label class="space-y-1 text-xs">
-						<span class="text-zinc-400">Objective</span>
-						<select bind:value={objective} class="w-full rounded-lg bg-zinc-950 border border-zinc-800 p-2 text-xs">
-							<option value="education">Edukasi</option>
-							<option value="awareness">Awareness</option>
-							<option value="engagement">Engagement</option>
-							<option value="leads">Leads</option>
-							<option value="sales">Penjualan</option>
-						</select>
-					</label>
-
-					<label class="space-y-1 text-xs">
-						<span class="text-zinc-400">Jumlah Slide (3–15)</span>
-						<input
-							type="number"
-							min="3"
-							max="15"
-							bind:value={slideCount}
-							class="w-full rounded-lg bg-zinc-950 border border-zinc-800 p-2 text-xs"
-						/>
-					</label>
-
-					<label class="space-y-1 text-xs">
-						<span class="text-zinc-400">Format</span>
-						<select bind:value={aspect} class="w-full rounded-lg bg-zinc-950 border border-zinc-800 p-2 text-xs">
-							<option value="4:5">Portrait 1080×1350</option>
-							<option value="1:1">Square 1080×1080</option>
-						</select>
-					</label>
-
-					<label class="space-y-1 text-xs">
-						<span class="text-zinc-400">Design Style</span>
-						<select bind:value={styleSetId} class="w-full rounded-lg bg-zinc-950 border border-zinc-800 p-2 text-xs">
-							{#each STYLE_SETS as s}
-								<option value={s.id}>{s.name}</option>
-							{/each}
-						</select>
-					</label>
-				</div>
-
-				<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-					<label class="space-y-1 text-xs">
-						<span class="text-zinc-400">Target Audience</span>
-						<input
-							type="text"
-							bind:value={audience}
-							class="w-full rounded-lg bg-zinc-950 border border-zinc-800 p-2 text-xs"
-						/>
-					</label>
-					<label class="space-y-1 text-xs">
-						<span class="text-zinc-400">Content Pillar (Phase 3)</span>
-						<select
-							bind:value={selectedPillarId}
-							onchange={() => {
-								const p = pillars.find((x) => x.id === selectedPillarId);
-								if (p && !topic.trim()) topic = p.name;
-							}}
-							class="w-full rounded-lg bg-zinc-950 border border-zinc-800 p-2 text-xs"
-						>
-							<option value="">Tanpa pillar</option>
-							{#each pillars as p (p.id)}
-								<option value={p.id}>{p.name}</option>
-							{/each}
-						</select>
-					</label>
-					<label class="flex items-center gap-2 text-xs text-zinc-300 pb-1 sm:col-span-2">
-						<input type="checkbox" bind:checked={includeCaption} class="rounded" />
-						Sertakan caption & hashtag Instagram
-					</label>
-				</div>
-
-				<button
-					type="button"
-					disabled={busy || topic.trim().length < 2}
-					onclick={handleGenerateOutline}
-					class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-sm font-semibold text-white"
-				>
-					{busy ? 'Menyusun storyline...' : 'Generate Storyline & Hook →'}
-				</button>
 			</section>
 
-			<!-- Saved drafts & Phase 3 Intelligence -->
-			<aside class="bg-zinc-900/50 border border-zinc-800 rounded-xl p-5 space-y-5">
-				<div class="space-y-3">
-					<h2 class="text-sm font-semibold">Content Library / Draft ({drafts.length})</h2>
+			<!-- Right Rail: Library + Intelligence -->
+			<aside class="lg:col-span-4 space-y-5">
+				<div class="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-5 space-y-3">
+					<div class="flex items-center justify-between">
+						<h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Content Library</h2>
+						<span class="text-[11px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300">{drafts.length}</span>
+					</div>
 					{#if drafts.length === 0}
-						<p class="text-xs text-zinc-500">Belum ada draft. Carousel yang kamu buat akan otomatis tersimpan di sini.</p>
+						<p class="text-xs text-zinc-500 py-4 text-center border border-dashed border-zinc-800 rounded-xl">
+							Belum ada draft tersimpan.
+						</p>
 					{:else}
-						<div class="space-y-2.5">
+						<div class="space-y-2">
 							{#each drafts as d (d.id)}
-								<div class="p-3 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-2">
+								<div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800/80 hover:border-zinc-700 flex items-center justify-between gap-2 transition">
 									<button type="button" onclick={() => openDraft(d)} class="text-left flex-1 min-w-0">
-										<div class="text-xs font-semibold truncate">{d.title}</div>
-										<div class="text-[11px] text-zinc-500">
+										<div class="text-xs font-semibold text-zinc-100 truncate">{d.title}</div>
+										<div class="text-[11px] text-zinc-500 mt-0.5">
 											{d.slides.length} slide · {d.aspect} · rev {d.revision}
 										</div>
 									</button>
 									<button
 										type="button"
 										onclick={() => removeDraft(d.id)}
-										class="text-[11px] text-zinc-500 hover:text-red-400 px-1.5 py-1"
+										class="text-[11px] text-zinc-500 hover:text-red-400 px-2 py-1 rounded-md hover:bg-red-500/10"
 									>
 										Hapus
 									</button>
@@ -657,20 +742,18 @@
 					{/if}
 				</div>
 
-				<div class="pt-4 border-t border-zinc-800 space-y-2">
-					<h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-						Rekomendasi Berbasis Performa (CG-GEN-13)
-					</h2>
+				<div class="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-5 space-y-3">
+					<h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Rekomendasi Performa</h2>
 					{#if recommendations.length === 0}
-						<p class="text-[11px] text-zinc-500">
-							Belum ada data performa pasca-publikasi. Masukkan metrik di editor untuk melihat rekomendasi berbasis data nyata.
+						<p class="text-xs text-zinc-500">
+							Masukkan metrik performa pasca-publikasi di editor untuk melihat saran konten berbasis data nyata.
 						</p>
 					{:else}
 						{#each recommendations as r (r.sourceCarouselId)}
-							<div class="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[11px] space-y-1">
+							<div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs space-y-1">
 								<div class="text-zinc-200">{r.suggestion}</div>
 								{#if r.sampleWarning}
-									<div class="text-amber-400">{r.sampleWarning}</div>
+									<div class="text-[11px] text-amber-400">{r.sampleWarning}</div>
 								{/if}
 							</div>
 						{/each}
@@ -678,14 +761,14 @@
 				</div>
 
 				{#if calendarEntries.length > 0}
-					<div class="pt-4 border-t border-zinc-800 space-y-2">
-						<h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+					<div class="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-5 space-y-2.5">
+						<h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400">
 							Content Calendar ({calendarEntries.length})
 						</h2>
 						{#each calendarEntries.slice(0, 5) as c (c.id)}
-							<div class="p-2 rounded bg-zinc-950 border border-zinc-800 text-[11px]">
+							<div class="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs">
 								<div class="font-medium truncate">{c.carouselTitle}</div>
-								<div class="text-zinc-500">{new Date(c.scheduledFor).toLocaleString('id-ID')}</div>
+								<div class="text-[11px] text-zinc-500">{new Date(c.scheduledFor).toLocaleString('id-ID')}</div>
 							</div>
 						{/each}
 					</div>
@@ -695,41 +778,41 @@
 
 	<!-- STEP 2: OUTLINE APPROVAL -->
 	{:else if view === 'outline' && outline}
-		<main class="max-w-3xl w-full mx-auto px-4 py-8 space-y-5">
+		<main class="max-w-3xl w-full mx-auto px-5 py-10 space-y-6">
 			<div class="flex items-center justify-between">
 				<div>
-					<h1 class="text-xl font-bold">Review Storyline & Hook</h1>
-					<p class="text-xs text-zinc-400">Edit hook, judul, atau alur slide sebelum desain dibuat.</p>
+					<h1 class="text-2xl font-extrabold tracking-tight">Review Storyline & Hook</h1>
+					<p class="text-xs text-zinc-400 mt-1">Sesuaikan alur sebelum AI men-generate desain slide.</p>
 				</div>
-				<button type="button" onclick={() => (view = 'setup')} class="text-xs text-zinc-400 hover:text-white">
+				<button type="button" onclick={() => (view = 'setup')} class="text-xs px-3 py-1.5 rounded-lg border border-zinc-800 text-zinc-300 hover:bg-zinc-900">
 					← Kembali
 				</button>
 			</div>
 
-			<div class="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-4">
-				<label class="block space-y-1 text-xs">
-					<span class="text-zinc-400">Judul Carousel</span>
-					<input bind:value={outline.carouselTitle} class="w-full rounded bg-zinc-950 border border-zinc-800 p-2 text-sm" />
+			<div class="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-6 space-y-5 shadow-xl">
+				<label class="block space-y-1.5 text-xs">
+					<span class="text-zinc-400 font-medium">Judul Carousel</span>
+					<input bind:value={outline.carouselTitle} class="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-3 text-sm font-semibold" />
 				</label>
 				<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-					<label class="block space-y-1 text-xs">
-						<span class="text-zinc-400">Angle</span>
-						<input bind:value={outline.angle} class="w-full rounded bg-zinc-950 border border-zinc-800 p-2 text-xs" />
+					<label class="block space-y-1.5 text-xs">
+						<span class="text-zinc-400 font-medium">Angle</span>
+						<input bind:value={outline.angle} class="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-2.5 text-xs" />
 					</label>
-					<label class="block space-y-1 text-xs">
-						<span class="text-zinc-400">Hook (Slide 1)</span>
-						<input bind:value={outline.hook} class="w-full rounded bg-zinc-950 border border-zinc-800 p-2 text-xs" />
+					<label class="block space-y-1.5 text-xs">
+						<span class="text-zinc-400 font-medium">Hook (Slide 1)</span>
+						<input bind:value={outline.hook} class="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-2.5 text-xs" />
 					</label>
 				</div>
 
-				<div class="space-y-2 pt-2">
+				<div class="space-y-2">
 					<div class="text-xs font-semibold text-zinc-300">Storyline ({outline.slides.length} slide)</div>
 					{#each outline.slides as s, i}
-						<div class="grid grid-cols-12 gap-2 items-center bg-zinc-950 p-2.5 rounded-lg border border-zinc-800">
-							<span class="col-span-1 text-xs font-mono text-indigo-400">#{i + 1}</span>
+						<div class="grid grid-cols-12 gap-3 items-center bg-zinc-950 p-3 rounded-xl border border-zinc-800/80">
+							<span class="col-span-1 text-xs font-mono font-bold text-indigo-400">#{i + 1}</span>
 							<input
 								bind:value={s.title}
-								class="col-span-5 bg-transparent border-b border-zinc-800 focus:border-indigo-500 text-xs py-1 outline-none"
+								class="col-span-5 bg-transparent border-b border-zinc-800 focus:border-indigo-500 text-xs font-medium py-1 outline-none"
 							/>
 							<input
 								bind:value={s.intent}
@@ -739,47 +822,44 @@
 					{/each}
 				</div>
 
-				<label class="block space-y-1 text-xs">
-					<span class="text-zinc-400">CTA (Slide Terakhir)</span>
-					<input bind:value={outline.cta} class="w-full rounded bg-zinc-950 border border-zinc-800 p-2 text-xs" />
+				<label class="block space-y-1.5 text-xs">
+					<span class="text-zinc-400 font-medium">CTA (Slide Terakhir)</span>
+					<input bind:value={outline.cta} class="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-2.5 text-xs" />
 				</label>
 
 				<button
 					type="button"
 					disabled={busy}
 					onclick={handleGenerateCarousel}
-					class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-sm font-semibold text-white"
+					class="w-full py-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition"
 				>
 					{busy ? 'Membangun copy & desain...' : 'Setujui & Generate Desain Carousel →'}
 				</button>
 			</div>
 		</main>
 
-	<!-- STEP 3-4: OBJECT EDITOR -->
+	<!-- STEP 3-4: PRO STUDIO EDITOR -->
 	{:else if view === 'editor' && doc && activeSlide}
 		<div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
-			<!-- Left: Slide Navigator -->
-			<aside class="lg:col-span-3 border-r border-zinc-800 p-3 overflow-y-auto space-y-3 bg-zinc-950">
-				<div class="flex items-center justify-between">
-					<span class="text-xs font-semibold text-zinc-400">Slides ({doc.slides.length})</span>
+			<!-- Left Rail: Clean Slide Filmstrip -->
+			<aside class="lg:col-span-2 border-r border-zinc-800/80 p-3 overflow-y-auto space-y-3 bg-zinc-950">
+				<div class="flex items-center justify-between px-1">
+					<span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Slides ({doc.slides.length})</span>
 					<button
 						type="button"
-						onclick={() => {
-							if (!doc || !activeSlide) return;
-							commitDoc(duplicateSlide(doc, activeSlide.id));
-						}}
-						class="text-[11px] px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700"
+						onclick={() => doc && activeSlide && commitDoc(duplicateSlide(doc, activeSlide.id))}
+						class="text-[11px] px-2 py-1 rounded-md bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-200"
 					>
 						+ Duplikat
 					</button>
 				</div>
 
-				<div class="space-y-2">
+				<div class="space-y-2.5">
 					{#each doc.slides as s, idx (s.id)}
 						<div
-							class="p-2 rounded-lg border transition {s.id === activeSlide.id
-								? 'border-indigo-500 bg-indigo-950/30'
-								: 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-700'}"
+							class="group relative p-2 rounded-xl border transition {s.id === activeSlide.id
+								? 'border-indigo-500 bg-indigo-500/10'
+								: 'border-zinc-800/80 bg-zinc-900/40 hover:border-zinc-700'}"
 						>
 							<button
 								type="button"
@@ -787,22 +867,23 @@
 									activeSlideId = s.id;
 									selectedElementId = null;
 								}}
-								class="w-full flex items-center gap-3 text-left"
+								class="w-full flex items-center gap-2.5 text-left"
 							>
-								<div class="rounded overflow-hidden border border-zinc-800 shrink-0">
-									<SlideView slide={s} aspect={doc.aspect} scale={0.075} />
+								<div class="rounded-md overflow-hidden border border-zinc-800 shrink-0 shadow">
+									<SlideView slide={s} aspect={doc.aspect} scale={0.068} />
 								</div>
 								<div class="min-w-0 flex-1">
-									<div class="text-xs font-semibold">Slide {idx + 1}</div>
-									<div class="text-[11px] text-zinc-400 truncate">{s.layoutId}</div>
+									<div class="text-xs font-semibold text-zinc-100">Slide {idx + 1}</div>
+									<div class="text-[10px] uppercase tracking-wider text-zinc-500 mt-0.5">{s.layoutId}</div>
 								</div>
 							</button>
-							<div class="flex gap-1 mt-2 justify-end">
+
+							<div class="flex gap-1 mt-2 justify-end opacity-60 group-hover:opacity-100 transition">
 								<button
 									type="button"
 									onclick={() => doc && commitDoc(reorderSlide(doc, s.id, 'up'))}
 									disabled={idx === 0}
-									class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 disabled:opacity-30"
+									class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-25"
 								>
 									↑
 								</button>
@@ -810,7 +891,7 @@
 									type="button"
 									onclick={() => doc && commitDoc(reorderSlide(doc, s.id, 'down'))}
 									disabled={idx === doc.slides.length - 1}
-									class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 disabled:opacity-30"
+									class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-25"
 								>
 									↓
 								</button>
@@ -823,9 +904,9 @@
 										activeSlideId = next.slides[0]?.id ?? null;
 									}}
 									disabled={doc.slides.length <= 1}
-									class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-red-900/60 disabled:opacity-30"
+									class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800/80 hover:bg-red-500/20 hover:text-red-300 disabled:opacity-25"
 								>
-									Hapus
+									✕
 								</button>
 							</div>
 						</div>
@@ -833,13 +914,14 @@
 				</div>
 			</aside>
 
-			<!-- Center: Main Canvas -->
-			<main class="lg:col-span-6 p-6 flex flex-col items-center justify-start gap-4 overflow-auto bg-zinc-900/40">
-				<div class="flex flex-wrap items-center gap-2 text-xs">
+			<!-- Center: Studio Dot-Grid Canvas -->
+			<main class="lg:col-span-7 studio-grid p-5 flex flex-col items-center justify-between gap-4 overflow-auto">
+				<!-- Floating Top Toolbar -->
+				<div class="flex flex-wrap items-center justify-center gap-1.5 bg-zinc-950/90 backdrop-blur border border-zinc-800/90 rounded-xl px-3 py-2 shadow-xl text-xs">
 					<select
 						value={doc.styleSetId}
 						onchange={(e) => doc && commitDoc(applyStyleSet(doc, e.currentTarget.value))}
-						class="rounded bg-zinc-900 border border-zinc-800 px-2.5 py-1.5"
+						class="rounded-lg bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-xs"
 					>
 						{#each STYLE_SETS as st}
 							<option value={st.id}>{st.name}</option>
@@ -847,58 +929,10 @@
 					</select>
 
 					<select
-						value={doc.aspect}
-						onchange={(e) => doc && commitDoc(changeAspect(doc, e.currentTarget.value as Aspect))}
-						class="rounded bg-zinc-900 border border-zinc-800 px-2.5 py-1.5"
-					>
-						<option value="4:5">4:5 (1080×1350)</option>
-						<option value="1:1">1:1 (1080×1080)</option>
-					</select>
-
-					<button
-						type="button"
-						onclick={handleAddText}
-						class="px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700"
-					>
-						+ Teks
-					</button>
-
-					<label class="px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 cursor-pointer">
-						+ Gambar
-						<input type="file" accept="image/*" onchange={handleUploadImage} class="hidden" />
-					</label>
-
-					<button
-						type="button"
-						disabled={busy}
-						onclick={handleRegenerateActiveSlide}
-						class="px-2.5 py-1.5 rounded bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-600/30 disabled:opacity-40"
-					>
-						{busy ? '...' : 'Regenerate Slide Ini'}
-					</button>
-				</div>
-
-				<div class="rounded-lg overflow-hidden shadow-2xl ring-1 ring-zinc-800">
-					<SlideView
-						slide={activeSlide}
-						aspect={doc.aspect}
-						scale={0.42}
-						interactive={true}
-						{selectedElementId}
-						onSelectElement={(id) => (selectedElementId = id)}
-						onMoveElement={(id, x, y) =>
-							doc && activeSlide && commitDoc(updateSlideElement(doc, activeSlide.id, id, (el) => ({ ...el, x, y })))}
-						onResizeElement={(id, w, h) =>
-							doc && activeSlide && commitDoc(updateSlideElement(doc, activeSlide.id, id, (el) => ({ ...el, w, h })))}
-					/>
-				</div>
-
-				<div class="flex flex-wrap items-center gap-2 text-xs">
-					<select
 						value={activeSlide.layoutId}
 						onchange={(e) =>
 							doc && activeSlide && commitDoc(switchSlideLayout(doc, activeSlide.id, e.currentTarget.value as LayoutId))}
-						class="rounded bg-zinc-900 border border-zinc-800 px-2.5 py-1.5"
+						class="rounded-lg bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-xs"
 					>
 						<option value="cover">Layout: Cover</option>
 						<option value="statement">Layout: Statement</option>
@@ -907,16 +941,20 @@
 						<option value="cta">Layout: CTA</option>
 					</select>
 
-					<button
-						type="button"
-						onclick={() => (showBrandKitModal = true)}
-						class="px-2.5 py-1.5 rounded border {doc.brandKitId
-							? 'bg-emerald-950/60 border-emerald-600/60 text-emerald-300'
-							: 'bg-zinc-900 border-zinc-800 text-zinc-300'}"
+					<select
+						value={doc.aspect}
+						onchange={(e) => doc && commitDoc(changeAspect(doc, e.currentTarget.value as Aspect))}
+						class="rounded-lg bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-xs"
 					>
-						{doc.brandKitId ? 'Brand Kit: Aktif' : 'Brand Kit'}
-					</button>
+						<option value="4:5">4:5 Portrait</option>
+						<option value="1:1">1:1 Square</option>
+					</select>
 
+					<div class="h-4 w-px bg-zinc-800 mx-1"></div>
+
+					<button type="button" onclick={handleAddText} class="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800">
+						+ Teks
+					</button>
 					<button
 						type="button"
 						onclick={() => {
@@ -938,24 +976,62 @@
 							);
 							selectedElementId = id;
 						}}
-						class="px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700"
+						class="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800"
 					>
 						+ Shape
 					</button>
+					<label class="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 cursor-pointer">
+						+ Gambar
+						<input type="file" accept="image/*" onchange={handleUploadImage} class="hidden" />
+					</label>
+
+					<div class="h-4 w-px bg-zinc-800 mx-1"></div>
+
+					<button
+						type="button"
+						disabled={busy}
+						onclick={handleRegenerateActiveSlide}
+						class="px-3 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-40 font-medium"
+					>
+						{busy ? '...' : '↻ Regenerate Slide'}
+					</button>
 				</div>
 
-				<p class="text-[11px] text-zinc-500">
-					Klik objek mana pun di kanvas untuk mengedit teks, font, warna, posisi, atau ukurannya di panel kanan.
-				</p>
+				<!-- Centered Canvas -->
+				<div class="rounded-xl overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.75)] ring-1 ring-white/10">
+					<SlideView
+						slide={activeSlide}
+						aspect={doc.aspect}
+						scale={canvasZoom}
+						interactive={true}
+						{selectedElementId}
+						onSelectElement={(id) => (selectedElementId = id)}
+						onMoveElement={(id, x, y) =>
+							doc && activeSlide && commitDoc(updateSlideElement(doc, activeSlide.id, id, (el) => ({ ...el, x, y })))}
+						onResizeElement={(id, w, h) =>
+							doc && activeSlide && commitDoc(updateSlideElement(doc, activeSlide.id, id, (el) => ({ ...el, w, h })))}
+					/>
+				</div>
+
+				<!-- Bottom Zoom & Shortcuts Bar -->
+				<div class="flex items-center gap-3 text-[11px] text-zinc-500 bg-zinc-950/80 border border-zinc-800/80 rounded-full px-4 py-1.5">
+					<span>Drag objek · Tarik sudut untuk resize · Arrow keys untuk geser</span>
+					<div class="h-3 w-px bg-zinc-800"></div>
+					<div class="flex items-center gap-1">
+						<button type="button" onclick={() => (canvasZoom = Math.max(0.28, Number((canvasZoom - 0.06).toFixed(2))))} class="px-1.5 hover:text-white">−</button>
+						<span class="font-mono text-zinc-300">{Math.round(canvasZoom * 100)}%</span>
+						<button type="button" onclick={() => (canvasZoom = Math.min(0.62, Number((canvasZoom + 0.06).toFixed(2))))} class="px-1.5 hover:text-white">+</button>
+					</div>
+				</div>
 			</main>
 
-			<!-- Right: Object Inspector -->
-			<aside class="lg:col-span-3 border-l border-zinc-800 p-4 overflow-y-auto space-y-4 bg-zinc-950">
+			<!-- Right Rail: Clean Grouped Inspector -->
+			<aside class="lg:col-span-3 border-l border-zinc-800/80 p-4 overflow-y-auto space-y-5 bg-zinc-950">
 				{#if selectedElement}
-					<div class="flex items-center justify-between">
-						<h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-							Edit {selectedElement.type}
-						</h3>
+					<div class="flex items-center justify-between pb-3 border-b border-zinc-800/80">
+						<span class="text-xs font-bold uppercase tracking-wider text-zinc-300">
+							{selectedElement.type} Properties
+						</span>
 						<button
 							type="button"
 							onclick={() => {
@@ -963,219 +1039,226 @@
 								commitDoc(removeSlideElement(doc, activeSlide.id, selectedElementId));
 								selectedElementId = null;
 							}}
-							class="text-xs text-red-400 hover:underline"
+							class="text-xs px-2 py-1 rounded-md text-red-400 hover:bg-red-500/10"
 						>
-							Hapus Objek
+							Hapus
 						</button>
 					</div>
 
 					{#if selectedElement.type === 'text'}
-						<label class="block space-y-1 text-xs">
-							<span class="text-zinc-400">Teks</span>
-							<textarea
-								rows="4"
-								value={selectedElement.text}
-								oninput={(e) =>
-									patchSelected((el) => (el.type === 'text' ? { ...el, text: e.currentTarget.value } : el))}
-								class="w-full rounded bg-zinc-900 border border-zinc-800 p-2 text-xs"
-							></textarea>
-						</label>
+						<div class="space-y-3">
+							<label class="block space-y-1.5 text-xs">
+								<span class="text-zinc-400 font-medium">Konten Teks</span>
+								<textarea
+									rows="4"
+									value={selectedElement.text}
+									oninput={(e) =>
+										patchSelected((el) => (el.type === 'text' ? { ...el, text: e.currentTarget.value } : el))}
+									class="w-full rounded-xl bg-zinc-900 border border-zinc-800 focus:border-indigo-500 p-2.5 text-xs outline-none"
+								></textarea>
+							</label>
 
+							<div class="grid grid-cols-2 gap-2.5">
+								<label class="space-y-1 text-xs">
+									<span class="text-zinc-400">Font</span>
+									<select
+										value={selectedElement.style.fontFamily}
+										onchange={(e) =>
+											patchSelected((el) =>
+												el.type === 'text'
+													? { ...el, style: { ...el.style, fontFamily: e.currentTarget.value } }
+													: el
+											)}
+										class="w-full rounded-lg bg-zinc-900 border border-zinc-800 p-2 text-xs"
+									>
+										<option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
+										<option value="Playfair Display">Playfair Display</option>
+										<option value="IBM Plex Mono">IBM Plex Mono</option>
+									</select>
+								</label>
+
+								<label class="space-y-1 text-xs">
+									<span class="text-zinc-400">Ukuran (px)</span>
+									<input
+										type="number"
+										value={selectedElement.style.fontSize}
+										oninput={(e) =>
+											patchSelected((el) =>
+												el.type === 'text'
+													? { ...el, style: { ...el.style, fontSize: Number(e.currentTarget.value) || 24 } }
+													: el
+											)}
+										class="w-full rounded-lg bg-zinc-900 border border-zinc-800 p-2 text-xs"
+									/>
+								</label>
+
+								<label class="space-y-1 text-xs">
+									<span class="text-zinc-400">Warna</span>
+									<input
+										type="color"
+										value={selectedElement.style.color}
+										oninput={(e) =>
+											patchSelected((el) =>
+												el.type === 'text'
+													? { ...el, style: { ...el.style, color: e.currentTarget.value } }
+													: el
+											)}
+										class="w-full h-9 rounded-lg bg-zinc-900 border border-zinc-800 p-0.5 cursor-pointer"
+									/>
+								</label>
+
+								<div class="space-y-1 text-xs">
+									<span class="text-zinc-400">Rata Teks</span>
+									<div class="grid grid-cols-3 gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-1">
+										{#each ['left', 'center', 'right'] as al}
+											<button
+												type="button"
+												onclick={() =>
+													patchSelected((el) =>
+														el.type === 'text'
+															? { ...el, style: { ...el.style, align: al as 'left' | 'center' | 'right' } }
+															: el
+													)}
+												class="py-1 rounded text-[11px] capitalize {selectedElement.style.align === al
+													? 'bg-indigo-600 text-white'
+													: 'text-zinc-400 hover:text-white'}"
+											>
+												{al === 'left' ? 'L' : al === 'center' ? 'C' : 'R'}
+											</button>
+										{/each}
+									</div>
+								</div>
+							</div>
+						</div>
+					{/if}
+
+					<div class="pt-4 border-t border-zinc-800/80 space-y-2">
+						<span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Posisi & Ukuran</span>
 						<div class="grid grid-cols-2 gap-2">
 							<label class="space-y-1 text-xs">
-								<span class="text-zinc-400">Font</span>
-								<select
-									value={selectedElement.style.fontFamily}
-									onchange={(e) =>
-										patchSelected((el) =>
-											el.type === 'text'
-												? { ...el, style: { ...el.style, fontFamily: e.currentTarget.value } }
-												: el
-										)}
-									class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5 text-xs"
-								>
-									<option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
-									<option value="Playfair Display">Playfair Display</option>
-									<option value="IBM Plex Mono">IBM Plex Mono</option>
-								</select>
-							</label>
-
-							<label class="space-y-1 text-xs">
-								<span class="text-zinc-400">Ukuran (px)</span>
+								<span class="text-zinc-500">X</span>
 								<input
 									type="number"
-									value={selectedElement.style.fontSize}
-									oninput={(e) =>
-										patchSelected((el) =>
-											el.type === 'text'
-												? { ...el, style: { ...el.style, fontSize: Number(e.currentTarget.value) || 24 } }
-												: el
-										)}
-									class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5 text-xs"
+									value={selectedElement.x}
+									oninput={(e) => patchSelected((el) => ({ ...el, x: Number(e.currentTarget.value) || 0 }))}
+									class="w-full rounded-lg bg-zinc-900 border border-zinc-800 p-1.5 text-xs font-mono"
 								/>
 							</label>
-
 							<label class="space-y-1 text-xs">
-								<span class="text-zinc-400">Warna</span>
+								<span class="text-zinc-500">Y</span>
 								<input
-									type="color"
-									value={selectedElement.style.color}
-									oninput={(e) =>
-										patchSelected((el) =>
-											el.type === 'text'
-												? { ...el, style: { ...el.style, color: e.currentTarget.value } }
-												: el
-										)}
-									class="w-full h-8 rounded bg-zinc-900 border border-zinc-800 p-0.5"
+									type="number"
+									value={selectedElement.y}
+									oninput={(e) => patchSelected((el) => ({ ...el, y: Number(e.currentTarget.value) || 0 }))}
+									class="w-full rounded-lg bg-zinc-900 border border-zinc-800 p-1.5 text-xs font-mono"
 								/>
 							</label>
-
 							<label class="space-y-1 text-xs">
-								<span class="text-zinc-400">Rata</span>
-								<select
-									value={selectedElement.style.align}
-									onchange={(e) =>
-										patchSelected((el) =>
-											el.type === 'text'
-												? {
-														...el,
-														style: { ...el.style, align: e.currentTarget.value as 'left' | 'center' | 'right' }
-													}
-												: el
-										)}
-									class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5 text-xs"
-								>
-									<option value="left">Kiri</option>
-									<option value="center">Tengah</option>
-									<option value="right">Kanan</option>
-								</select>
+								<span class="text-zinc-500">W</span>
+								<input
+									type="number"
+									value={selectedElement.w}
+									oninput={(e) =>
+										patchSelected((el) => ({ ...el, w: Math.max(20, Number(e.currentTarget.value) || 20) }))}
+									class="w-full rounded-lg bg-zinc-900 border border-zinc-800 p-1.5 text-xs font-mono"
+								/>
+							</label>
+							<label class="space-y-1 text-xs">
+								<span class="text-zinc-500">H</span>
+								<input
+									type="number"
+									value={selectedElement.h}
+									oninput={(e) =>
+										patchSelected((el) => ({ ...el, h: Math.max(20, Number(e.currentTarget.value) || 20) }))}
+									class="w-full rounded-lg bg-zinc-900 border border-zinc-800 p-1.5 text-xs font-mono"
+								/>
 							</label>
 						</div>
-					{/if}
-
-					<div class="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-800">
-						<label class="space-y-1 text-xs">
-							<span class="text-zinc-400">X</span>
-							<input
-								type="number"
-								value={selectedElement.x}
-								oninput={(e) => patchSelected((el) => ({ ...el, x: Number(e.currentTarget.value) || 0 }))}
-								class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5 text-xs"
-							/>
-						</label>
-						<label class="space-y-1 text-xs">
-							<span class="text-zinc-400">Y</span>
-							<input
-								type="number"
-								value={selectedElement.y}
-								oninput={(e) => patchSelected((el) => ({ ...el, y: Number(e.currentTarget.value) || 0 }))}
-								class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5 text-xs"
-							/>
-						</label>
-						<label class="space-y-1 text-xs">
-							<span class="text-zinc-400">Lebar</span>
-							<input
-								type="number"
-								value={selectedElement.w}
-								oninput={(e) =>
-									patchSelected((el) => ({ ...el, w: Math.max(20, Number(e.currentTarget.value) || 20) }))}
-								class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5 text-xs"
-							/>
-						</label>
-						<label class="space-y-1 text-xs">
-							<span class="text-zinc-400">Tinggi</span>
-							<input
-								type="number"
-								value={selectedElement.h}
-								oninput={(e) =>
-									patchSelected((el) => ({ ...el, h: Math.max(20, Number(e.currentTarget.value) || 20) }))}
-								class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5 text-xs"
-							/>
-						</label>
 					</div>
 				{:else}
-					<h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Background Slide</h3>
-					<label class="block space-y-1 text-xs">
-						<span class="text-zinc-400">Warna Background</span>
-						<input
-							type="color"
-							value={activeSlide.background.color ?? activeSlide.background.gradient?.[0] ?? '#09090b'}
-							oninput={(e) =>
-								doc &&
-								activeSlide &&
-								commitDoc(
-									updateSlideBackground(doc, activeSlide.id, {
-										type: 'solid',
-										color: e.currentTarget.value
-									})
-								)}
-							class="w-full h-9 rounded bg-zinc-900 border border-zinc-800 p-0.5"
-						/>
-					</label>
+					<div class="space-y-4">
+						<h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Slide Background</h3>
+						<label class="block space-y-1.5 text-xs">
+							<span class="text-zinc-400">Warna Background</span>
+							<input
+								type="color"
+								value={activeSlide.background.color ?? activeSlide.background.gradient?.[0] ?? '#09090b'}
+								oninput={(e) =>
+									doc &&
+									activeSlide &&
+									commitDoc(
+										updateSlideBackground(doc, activeSlide.id, {
+											type: 'solid',
+											color: e.currentTarget.value
+										})
+									)}
+								class="w-full h-10 rounded-xl bg-zinc-900 border border-zinc-800 p-0.5 cursor-pointer"
+							/>
+						</label>
 
-					{#if doc.caption}
-						<div class="pt-4 border-t border-zinc-800 space-y-1.5">
-							<h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Caption & Hashtag</h3>
-							<textarea
-								rows="5"
-								value={doc.caption}
-								oninput={(e) => doc && commitDoc({ ...doc, caption: e.currentTarget.value })}
-								class="w-full rounded bg-zinc-900 border border-zinc-800 p-2 text-xs"
-							></textarea>
-							{#if doc.hashtags?.length}
-								<div class="text-[11px] text-indigo-300 break-words">{doc.hashtags.join(' ')}</div>
-							{/if}
-						</div>
-					{/if}
+						{#if doc.caption}
+							<div class="pt-4 border-t border-zinc-800/80 space-y-2">
+								<h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Caption & Hashtag</h3>
+								<textarea
+									rows="6"
+									value={doc.caption}
+									oninput={(e) => doc && commitDoc({ ...doc, caption: e.currentTarget.value })}
+									class="w-full rounded-xl bg-zinc-900 border border-zinc-800 p-2.5 text-xs outline-none"
+								></textarea>
+								{#if doc.hashtags?.length}
+									<div class="text-[11px] text-indigo-300 break-words">{doc.hashtags.join(' ')}</div>
+								{/if}
+							</div>
+						{/if}
+					</div>
 				{/if}
 			</aside>
 		</div>
 	{/if}
 </div>
 
-<!-- STEP 5: PREVIEW-BEFORE-EXPORT MODAL (HR-07, HR-08) -->
+<!-- STEP 5: PREVIEW-BEFORE-EXPORT MODAL -->
 {#if showExportModal && doc}
 	{@const dims = getDimensions(doc.aspect)}
-	<div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-		<div class="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-			<div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+	<div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+		<div class="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+			<div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
 				<div>
 					<h2 class="text-sm font-bold">Preview & Export Carousel</h2>
-					<p class="text-xs text-zinc-400">
-						Resolusi terkunci: {ASPECT_DIMENSIONS[doc.aspect].label} ({dims.width}×{dims.height} px)
+					<p class="text-xs text-zinc-400 mt-0.5">
+						{ASPECT_DIMENSIONS[doc.aspect].label} · Tepat {dims.width}×{dims.height} px
 					</p>
 				</div>
-				<button type="button" onclick={() => (showExportModal = false)} class="text-xs text-zinc-400 hover:text-white">
+				<button type="button" onclick={() => (showExportModal = false)} class="text-xs px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white">
 					Tutup ✕
 				</button>
 			</div>
 
-			<div class="p-5 overflow-x-auto flex gap-4 bg-zinc-900/40">
+			<div class="p-6 overflow-x-auto flex gap-4 studio-grid">
 				{#each doc.slides as s, i (s.id)}
 					<div class="shrink-0 space-y-1.5">
 						<div class="text-[11px] text-zinc-400 font-mono">Slide {i + 1}</div>
-						<div class="rounded-lg overflow-hidden ring-1 ring-zinc-800">
+						<div class="rounded-lg overflow-hidden ring-1 ring-white/10 shadow-xl">
 							<SlideView slide={s} aspect={doc.aspect} scale={0.22} />
 						</div>
 					</div>
 				{/each}
 			</div>
 
-			<div class="px-5 py-4 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-				<div class="flex items-center gap-2 text-xs">
-					<span class="text-zinc-400">Format:</span>
+			<div class="px-6 py-4 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-3 bg-zinc-950">
+				<div class="flex items-center gap-1.5 text-xs">
 					{#each [
 						{ id: 'zip', label: 'ZIP (Semua PNG)' },
-						{ id: 'pdf', label: 'PDF (Semua Slide)' },
-						{ id: 'png', label: 'PNG (Slide Aktif)' },
-						{ id: 'jpg', label: 'JPG (Slide Aktif)' }
+						{ id: 'pdf', label: 'PDF' },
+						{ id: 'png', label: 'PNG (Aktif)' },
+						{ id: 'jpg', label: 'JPG (Aktif)' }
 					] as opt}
 						<button
 							type="button"
 							onclick={() => (exportFormat = opt.id as typeof exportFormat)}
-							class="px-2.5 py-1.5 rounded border {exportFormat === opt.id
+							class="px-3 py-1.5 rounded-lg border font-medium transition {exportFormat === opt.id
 								? 'bg-indigo-600 border-indigo-500 text-white'
-								: 'border-zinc-800 text-zinc-300'}"
+								: 'border-zinc-800 text-zinc-300 hover:bg-zinc-900'}"
 						>
 							{opt.label}
 						</button>
@@ -1190,7 +1273,7 @@
 						type="button"
 						disabled={exporting}
 						onclick={runExport}
-						class="px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-xs font-semibold text-white"
+						class="px-5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25"
 					>
 						{exporting ? 'Mengekspor...' : 'Unduh Sekarang'}
 					</button>
@@ -1199,7 +1282,6 @@
 		</div>
 	</div>
 
-	<!-- Hidden unscaled 1080px export stage (HR-08) -->
 	<div
 		bind:this={exportStageRef}
 		aria-hidden="true"
@@ -1211,39 +1293,39 @@
 	</div>
 {/if}
 
-<!-- BRAND KIT & PHASE 3 CALENDAR/ANALYTICS MODAL -->
+<!-- BRAND KIT, CALENDAR & ANALYTICS MODAL -->
 {#if showBrandKitModal && doc}
-	<div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-		<div class="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-2xl w-full p-5 space-y-5 max-h-[90vh] overflow-y-auto">
+	<div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+		<div class="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
 			<div class="flex items-center justify-between">
 				<h2 class="text-sm font-bold">Brand Kit, Jadwal & Performa</h2>
-				<button type="button" onclick={() => (showBrandKitModal = false)} class="text-xs text-zinc-400 hover:text-white">
+				<button type="button" onclick={() => (showBrandKitModal = false)} class="text-xs px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white">
 					Tutup ✕
 				</button>
 			</div>
 
 			<div class="space-y-3">
-				<div class="text-xs font-semibold text-zinc-300">Brand Kit (CG-BRK-01..05)</div>
-				<div class="grid grid-cols-3 gap-2 text-xs">
+				<div class="text-xs font-semibold text-zinc-300">Brand Kit (WCAG AA Checked)</div>
+				<div class="grid grid-cols-3 gap-3 text-xs">
 					<label class="space-y-1">
 						<span class="text-zinc-400">Background</span>
-						<input type="color" bind:value={brandKit.backgroundColor} class="w-full h-8 rounded bg-zinc-900 border border-zinc-800" />
+						<input type="color" bind:value={brandKit.backgroundColor} class="w-full h-9 rounded-lg bg-zinc-900 border border-zinc-800" />
 					</label>
 					<label class="space-y-1">
 						<span class="text-zinc-400">Teks</span>
-						<input type="color" bind:value={brandKit.textColor} class="w-full h-8 rounded bg-zinc-900 border border-zinc-800" />
+						<input type="color" bind:value={brandKit.textColor} class="w-full h-9 rounded-lg bg-zinc-900 border border-zinc-800" />
 					</label>
 					<label class="space-y-1">
 						<span class="text-zinc-400">Aksen</span>
-						<input type="color" bind:value={brandKit.accentColor} class="w-full h-8 rounded bg-zinc-900 border border-zinc-800" />
+						<input type="color" bind:value={brandKit.accentColor} class="w-full h-9 rounded-lg bg-zinc-900 border border-zinc-800" />
 					</label>
 				</div>
 				{#if brandContrast.warning}
-					<div class="text-xs text-amber-300 bg-amber-950/60 border border-amber-700/50 rounded p-2">
+					<div class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5">
 						{brandContrast.warning}
 					</div>
 				{:else}
-					<div class="text-xs text-emerald-300">Kontras WCAG AA lulus ({brandContrast.textOnBg}:1).</div>
+					<div class="text-xs text-emerald-300">✓ Kontras WCAG AA lulus ({brandContrast.textOnBg}:1).</div>
 				{/if}
 				<div class="flex gap-2">
 					<button
@@ -1253,14 +1335,14 @@
 							saveBrandKit(brandKit);
 							commitDoc(applyBrandKit(doc, brandKit));
 						}}
-						class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
+						class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
 					>
 						Terapkan Brand Kit
 					</button>
 					<button
 						type="button"
 						onclick={() => doc && commitDoc(applyBrandKit(doc, null))}
-						class="px-3 py-1.5 rounded border border-zinc-800 hover:bg-zinc-800 text-xs"
+						class="px-3.5 py-1.5 rounded-lg border border-zinc-800 hover:bg-zinc-900 text-xs"
 					>
 						Tanpa Brand Kit
 					</button>
@@ -1268,9 +1350,9 @@
 			</div>
 
 			<div class="pt-4 border-t border-zinc-800 space-y-2 text-xs">
-				<div class="font-semibold text-zinc-300">Jadwalkan ke Content Calendar (CG-INT-02)</div>
+				<div class="font-semibold text-zinc-300">Jadwalkan ke Content Calendar</div>
 				<div class="flex gap-2">
-					<input type="datetime-local" bind:value={scheduleDate} class="flex-1 rounded bg-zinc-900 border border-zinc-800 p-1.5" />
+					<input type="datetime-local" bind:value={scheduleDate} class="flex-1 rounded-lg bg-zinc-900 border border-zinc-800 p-2" />
 					<button
 						type="button"
 						onclick={() => {
@@ -1282,15 +1364,14 @@
 								scheduledFor: scheduleDate,
 								scheduledRevision: doc.revision
 							});
-							if (!res.ok) {
-								scheduleMessage = res.error;
-							} else {
+							if (!res.ok) scheduleMessage = res.error;
+							else {
 								calendarEntries = res.entries;
 								saveCalendar(res.entries);
 								scheduleMessage = 'Berhasil dijadwalkan!';
 							}
 						}}
-						class="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700"
+						class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-medium"
 					>
 						Jadwalkan
 					</button>
@@ -1301,19 +1382,19 @@
 			</div>
 
 			<div class="pt-4 border-t border-zinc-800 space-y-2 text-xs">
-				<div class="font-semibold text-zinc-300">Input Performa Pasca-Publikasi (CG-INT-03)</div>
+				<div class="font-semibold text-zinc-300">Input Performa Pasca-Publikasi</div>
 				<div class="grid grid-cols-3 gap-2">
 					<label class="space-y-1">
 						<span class="text-zinc-400">Reach</span>
-						<input type="number" min="0" bind:value={perfReach} class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5" />
+						<input type="number" min="0" bind:value={perfReach} class="w-full rounded-lg bg-zinc-900 border border-zinc-800 p-2" />
 					</label>
 					<label class="space-y-1">
 						<span class="text-zinc-400">Likes</span>
-						<input type="number" min="0" bind:value={perfLikes} class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5" />
+						<input type="number" min="0" bind:value={perfLikes} class="w-full rounded-lg bg-zinc-900 border border-zinc-800 p-2" />
 					</label>
 					<label class="space-y-1">
 						<span class="text-zinc-400">Saves</span>
-						<input type="number" min="0" bind:value={perfSaves} class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5" />
+						<input type="number" min="0" bind:value={perfSaves} class="w-full rounded-lg bg-zinc-900 border border-zinc-800 p-2" />
 					</label>
 				</div>
 				<button
@@ -1338,7 +1419,7 @@
 						savePerformanceLogs(next);
 						scheduleMessage = 'Metrik performa tersimpan untuk rekomendasi AI.';
 					}}
-					class="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700"
+					class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-medium"
 				>
 					Simpan Metrik
 				</button>
