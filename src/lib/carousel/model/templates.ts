@@ -394,3 +394,40 @@ export function applyStyleSet(doc: CarouselDoc, styleSetId: string): CarouselDoc
 		revision: doc.revision + 1
 	};
 }
+
+/**
+ * Switch layout variation for a single slide while keeping its text copy and leaving all other slides untouched (CG-DSN-06, HR-02).
+ */
+export function switchSlideLayout(doc: CarouselDoc, slideId: string, layoutId: LayoutId): CarouselDoc {
+	const idx = doc.slides.findIndex((s) => s.id === slideId);
+	if (idx === -1) return doc;
+	const current = doc.slides[idx];
+	const headlineEl = current.elements.find((e) => e.type === 'text' && e.role === 'headline');
+	const bodyEl = current.elements.find((e) => e.type === 'text' && (e.role === 'body' || e.role === 'cta'));
+	const labelEl = current.elements.find((e) => e.type === 'text' && e.role === 'label' && e.y < 200);
+
+	const rebuilt = materialiseSingleSlide({
+		copy: {
+			index: idx + 1,
+			layoutId,
+			label: labelEl?.type === 'text' ? labelEl.text : undefined,
+			headline: headlineEl?.type === 'text' ? headlineEl.text : doc.title,
+			body: bodyEl?.type === 'text' ? bodyEl.text : ''
+		},
+		order: idx,
+		total: doc.slides.length,
+		aspect: doc.aspect,
+		styleSetId: doc.styleSetId,
+		slideId: current.id
+	});
+
+	const nextSlides = [...doc.slides];
+	nextSlides[idx] = rebuilt;
+
+	return {
+		...doc,
+		slides: nextSlides,
+		updatedAt: new Date().toISOString(),
+		revision: doc.revision + 1
+	};
+}
