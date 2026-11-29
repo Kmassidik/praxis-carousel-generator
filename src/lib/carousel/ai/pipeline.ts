@@ -323,3 +323,51 @@ export async function regenerateSingleSlideCopy(params: {
 		return { slide: fallback, source: 'fallback' };
 	}
 }
+
+/** Per-section regenerate (CG-GEN-11): hook, cta, or caption only. */
+export async function regenerateSection(params: {
+	section: 'hook' | 'cta' | 'caption';
+	sourceText: string;
+	currentValue: string;
+	objective: SetupInput['objective'];
+	apiKey?: string;
+	model?: string;
+}): Promise<{ value: string; source: GenerationSource }> {
+	const { section, sourceText, currentValue, objective, apiKey, model = 'deepseek/deepseek-chat' } = params;
+	const fallbackValue =
+		section === 'cta'
+			? OBJECTIVE_CTA[objective]
+			: section === 'hook'
+				? `${sourceText.split(/\n+/)[0].slice(0, 70)} — jangan sampai terlewat`
+				: `${currentValue}\n\n#carousel #konten #praxis`;
+
+	if (!apiKey) return { value: fallbackValue, source: 'fallback' };
+
+	const system = [
+		`Tulis ulang HANYA bagian "${section}" untuk carousel Instagram berbahasa Indonesia.`,
+		'ATURAN KERAS (HR-05): Jangan mengarang angka, statistik, atau sumber.',
+		'Keluarkan HANYA JSON valid: { "value": string }'
+	].join('\n');
+
+	try {
+		const raw = await callOpenRouter({
+			apiKey,
+			model,
+			system,
+			user: JSON.stringify({ section, sourceText, currentValue, objective })
+		});
+		const parsed = parseJsonSafe(raw) as { value?: string };
+		if (!parsed?.value || typeof parsed.value !== 'string') {
+			return { value: fallbackValue, source: 'fallback' };
+		}
+		const fact = checkFactGrounding({
+			sourceText: `${sourceText} ${currentValue}`,
+			generatedText: parsed.value,
+			slideCount: 15
+		});
+		if (!fact.ok) return { value: fallbackValue, source: 'fallback' };
+		return { value: parsed.value, source: 'ai' };
+	} catch {
+		return { value: fallbackValue, source: 'fallback' };
+	}
+}

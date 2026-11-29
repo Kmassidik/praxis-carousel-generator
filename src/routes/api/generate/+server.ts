@@ -5,6 +5,7 @@ import { OutlineSchema, SetupInputSchema } from '$lib/carousel/model/schema';
 import {
 	generateCopy,
 	generateOutline,
+	regenerateSection,
 	regenerateSingleSlideCopy
 } from '$lib/carousel/ai/pipeline';
 import type { RequestHandler } from './$types';
@@ -28,6 +29,13 @@ const RequestSchema = z.discriminatedUnion('action', [
 		currentHeadline: z.string(),
 		currentBody: z.string(),
 		instruction: z.string().optional()
+	}),
+	z.object({
+		action: z.literal('regenerateSection'),
+		section: z.enum(['hook', 'cta', 'caption']),
+		sourceText: z.string(),
+		currentValue: z.string(),
+		objective: z.enum(['education', 'awareness', 'engagement', 'leads', 'sales'])
 	})
 ]);
 
@@ -49,6 +57,10 @@ export const POST: RequestHandler = async ({ request }) => {
 				apiKey,
 				model
 			});
+			return json(res);
+		}
+		if (parsed.action === 'regenerateSection') {
+			const res = await regenerateSection({ ...parsed, apiKey, model });
 			return json(res);
 		}
 		const res = await regenerateSingleSlideCopy({
