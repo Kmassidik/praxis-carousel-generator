@@ -22,8 +22,31 @@
 		STYLE_SETS,
 		applyStyleSet,
 		materialiseCarousel,
-		materialiseSingleSlide
+		materialiseSingleSlide,
+		switchSlideLayout,
+		type LayoutId
 	} from '$lib/carousel/model/templates';
+	import {
+		DEFAULT_BRAND_KIT,
+		applyBrandKit,
+		auditBrandContrast,
+		loadBrandKits,
+		saveBrandKit,
+		type BrandKit
+	} from '$lib/carousel/model/brandKit';
+	import {
+		activePillarsOnly,
+		buildPerformanceRecommendations,
+		loadCalendar,
+		loadPerformanceLogs,
+		loadPillars,
+		saveCalendar,
+		savePerformanceLogs,
+		scheduleCarousel,
+		type CalendarEntry,
+		type ContentPillar,
+		type PerformanceLog
+	} from '$lib/carousel/model/praxis';
 	import SlideView from '$lib/carousel/render/SlideView.svelte';
 	import { rasteriseSlideNode, type ExportImageFormat } from '$lib/carousel/export/rasterise';
 	import { buildPdfBundle, buildZipBundle, triggerDownload } from '$lib/carousel/export/bundle';
@@ -73,8 +96,27 @@
 			: null
 	);
 
+	// Phase 2 & 3 state (Brand Kit, Pillars, Calendar, Performance)
+	let brandKit = $state<BrandKit>(DEFAULT_BRAND_KIT);
+	let showBrandKitModal = $state(false);
+	let brandContrast = $derived(auditBrandContrast(brandKit));
+	let pillars = $state<ContentPillar[]>([]);
+	let selectedPillarId = $state<string>('');
+	let calendarEntries = $state<CalendarEntry[]>([]);
+	let perfLogs = $state<PerformanceLog[]>([]);
+	let recommendations = $derived(buildPerformanceRecommendations(perfLogs));
+	let scheduleDate = $state('');
+	let scheduleMessage = $state<string | null>(null);
+	let perfReach = $state(0);
+	let perfLikes = $state(0);
+	let perfSaves = $state(0);
+
 	onMount(() => {
 		drafts = listDrafts();
+		brandKit = loadBrandKits()[0] ?? DEFAULT_BRAND_KIT;
+		pillars = activePillarsOnly(loadPillars());
+		calendarEntries = loadCalendar();
+		perfLogs = loadPerformanceLogs();
 	});
 
 	function commitDoc(next: CarouselDoc) {
@@ -495,7 +537,23 @@
 							class="w-full rounded-lg bg-zinc-950 border border-zinc-800 p-2 text-xs"
 						/>
 					</label>
-					<label class="flex items-center gap-2 text-xs text-zinc-300 pb-2">
+					<label class="space-y-1 text-xs">
+						<span class="text-zinc-400">Content Pillar (Phase 3)</span>
+						<select
+							bind:value={selectedPillarId}
+							onchange={() => {
+								const p = pillars.find((x) => x.id === selectedPillarId);
+								if (p && !topic.trim()) topic = p.name;
+							}}
+							class="w-full rounded-lg bg-zinc-950 border border-zinc-800 p-2 text-xs"
+						>
+							<option value="">Tanpa pillar</option>
+							{#each pillars as p (p.id)}
+								<option value={p.id}>{p.name}</option>
+							{/each}
+						</select>
+					</label>
+					<label class="flex items-center gap-2 text-xs text-zinc-300 pb-1 sm:col-span-2">
 						<input type="checkbox" bind:checked={includeCaption} class="rounded" />
 						Sertakan caption & hashtag Instagram
 					</label>
@@ -511,28 +569,64 @@
 				</button>
 			</section>
 
-			<!-- Saved drafts -->
-			<aside class="bg-zinc-900/50 border border-zinc-800 rounded-xl p-5 space-y-4">
-				<h2 class="text-sm font-semibold">Draft Tersimpan ({drafts.length})</h2>
-				{#if drafts.length === 0}
-					<p class="text-xs text-zinc-500">Belum ada draft. Carousel yang kamu buat akan otomatis tersimpan di sini.</p>
-				{:else}
-					<div class="space-y-2.5">
-						{#each drafts as d (d.id)}
-							<div class="p-3 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-2">
-								<button type="button" onclick={() => openDraft(d)} class="text-left flex-1 min-w-0">
-									<div class="text-xs font-semibold truncate">{d.title}</div>
-									<div class="text-[11px] text-zinc-500">
-										{d.slides.length} slide · {d.aspect} · rev {d.revision}
-									</div>
-								</button>
-								<button
-									type="button"
-									onclick={() => removeDraft(d.id)}
-									class="text-[11px] text-zinc-500 hover:text-red-400 px-1.5 py-1"
-								>
-									Hapus
-								</button>
+			<!-- Saved drafts & Phase 3 Intelligence -->
+			<aside class="bg-zinc-900/50 border border-zinc-800 rounded-xl p-5 space-y-5">
+				<div class="space-y-3">
+					<h2 class="text-sm font-semibold">Content Library / Draft ({drafts.length})</h2>
+					{#if drafts.length === 0}
+						<p class="text-xs text-zinc-500">Belum ada draft. Carousel yang kamu buat akan otomatis tersimpan di sini.</p>
+					{:else}
+						<div class="space-y-2.5">
+							{#each drafts as d (d.id)}
+								<div class="p-3 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-2">
+									<button type="button" onclick={() => openDraft(d)} class="text-left flex-1 min-w-0">
+										<div class="text-xs font-semibold truncate">{d.title}</div>
+										<div class="text-[11px] text-zinc-500">
+											{d.slides.length} slide · {d.aspect} · rev {d.revision}
+										</div>
+									</button>
+									<button
+										type="button"
+										onclick={() => removeDraft(d.id)}
+										class="text-[11px] text-zinc-500 hover:text-red-400 px-1.5 py-1"
+									>
+										Hapus
+									</button>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</div>
+
+				<div class="pt-4 border-t border-zinc-800 space-y-2">
+					<h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+						Rekomendasi Berbasis Performa (CG-GEN-13)
+					</h2>
+					{#if recommendations.length === 0}
+						<p class="text-[11px] text-zinc-500">
+							Belum ada data performa pasca-publikasi. Masukkan metrik di editor untuk melihat rekomendasi berbasis data nyata.
+						</p>
+					{:else}
+						{#each recommendations as r (r.sourceCarouselId)}
+							<div class="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[11px] space-y-1">
+								<div class="text-zinc-200">{r.suggestion}</div>
+								{#if r.sampleWarning}
+									<div class="text-amber-400">{r.sampleWarning}</div>
+								{/if}
+							</div>
+						{/each}
+					{/if}
+				</div>
+
+				{#if calendarEntries.length > 0}
+					<div class="pt-4 border-t border-zinc-800 space-y-2">
+						<h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+							Content Calendar ({calendarEntries.length})
+						</h2>
+						{#each calendarEntries.slice(0, 5) as c (c.id)}
+							<div class="p-2 rounded bg-zinc-950 border border-zinc-800 text-[11px]">
+								<div class="font-medium truncate">{c.carouselTitle}</div>
+								<div class="text-zinc-500">{new Date(c.scheduledFor).toLocaleString('id-ID')}</div>
 							</div>
 						{/each}
 					</div>
@@ -733,7 +827,62 @@
 						interactive={true}
 						{selectedElementId}
 						onSelectElement={(id) => (selectedElementId = id)}
+						onMoveElement={(id, x, y) =>
+							doc && activeSlide && commitDoc(updateSlideElement(doc, activeSlide.id, id, (el) => ({ ...el, x, y })))}
+						onResizeElement={(id, w, h) =>
+							doc && activeSlide && commitDoc(updateSlideElement(doc, activeSlide.id, id, (el) => ({ ...el, w, h })))}
 					/>
+				</div>
+
+				<div class="flex flex-wrap items-center gap-2 text-xs">
+					<select
+						value={activeSlide.layoutId}
+						onchange={(e) =>
+							doc && activeSlide && commitDoc(switchSlideLayout(doc, activeSlide.id, e.currentTarget.value as LayoutId))}
+						class="rounded bg-zinc-900 border border-zinc-800 px-2.5 py-1.5"
+					>
+						<option value="cover">Layout: Cover</option>
+						<option value="statement">Layout: Statement</option>
+						<option value="list">Layout: List</option>
+						<option value="quote">Layout: Quote</option>
+						<option value="cta">Layout: CTA</option>
+					</select>
+
+					<button
+						type="button"
+						onclick={() => (showBrandKitModal = true)}
+						class="px-2.5 py-1.5 rounded border {doc.brandKitId
+							? 'bg-emerald-950/60 border-emerald-600/60 text-emerald-300'
+							: 'bg-zinc-900 border-zinc-800 text-zinc-300'}"
+					>
+						{doc.brandKitId ? 'Brand Kit: Aktif' : 'Brand Kit'}
+					</button>
+
+					<button
+						type="button"
+						onclick={() => {
+							if (!doc || !activeSlide) return;
+							const id = uid('el');
+							commitDoc(
+								addSlideElement(doc, activeSlide.id, {
+									id,
+									type: 'shape',
+									shape: 'rect',
+									x: 120,
+									y: 420,
+									w: 240,
+									h: 120,
+									z: 8,
+									fill: '#4f46e5',
+									radius: 16
+								})
+							);
+							selectedElementId = id;
+						}}
+						class="px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700"
+					>
+						+ Shape
+					</button>
 				</div>
 
 				<p class="text-[11px] text-zinc-500">
@@ -1000,5 +1149,141 @@
 		{#each doc.slides as s (s.id)}
 			<SlideView slide={s} aspect={doc.aspect} scale={1} />
 		{/each}
+	</div>
+{/if}
+
+<!-- BRAND KIT & PHASE 3 CALENDAR/ANALYTICS MODAL -->
+{#if showBrandKitModal && doc}
+	<div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+		<div class="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-2xl w-full p-5 space-y-5 max-h-[90vh] overflow-y-auto">
+			<div class="flex items-center justify-between">
+				<h2 class="text-sm font-bold">Brand Kit, Jadwal & Performa</h2>
+				<button type="button" onclick={() => (showBrandKitModal = false)} class="text-xs text-zinc-400 hover:text-white">
+					Tutup ✕
+				</button>
+			</div>
+
+			<div class="space-y-3">
+				<div class="text-xs font-semibold text-zinc-300">Brand Kit (CG-BRK-01..05)</div>
+				<div class="grid grid-cols-3 gap-2 text-xs">
+					<label class="space-y-1">
+						<span class="text-zinc-400">Background</span>
+						<input type="color" bind:value={brandKit.backgroundColor} class="w-full h-8 rounded bg-zinc-900 border border-zinc-800" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-zinc-400">Teks</span>
+						<input type="color" bind:value={brandKit.textColor} class="w-full h-8 rounded bg-zinc-900 border border-zinc-800" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-zinc-400">Aksen</span>
+						<input type="color" bind:value={brandKit.accentColor} class="w-full h-8 rounded bg-zinc-900 border border-zinc-800" />
+					</label>
+				</div>
+				{#if brandContrast.warning}
+					<div class="text-xs text-amber-300 bg-amber-950/60 border border-amber-700/50 rounded p-2">
+						{brandContrast.warning}
+					</div>
+				{:else}
+					<div class="text-xs text-emerald-300">Kontras WCAG AA lulus ({brandContrast.textOnBg}:1).</div>
+				{/if}
+				<div class="flex gap-2">
+					<button
+						type="button"
+						onclick={() => {
+							if (!doc) return;
+							saveBrandKit(brandKit);
+							commitDoc(applyBrandKit(doc, brandKit));
+						}}
+						class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
+					>
+						Terapkan Brand Kit
+					</button>
+					<button
+						type="button"
+						onclick={() => doc && commitDoc(applyBrandKit(doc, null))}
+						class="px-3 py-1.5 rounded border border-zinc-800 hover:bg-zinc-800 text-xs"
+					>
+						Tanpa Brand Kit
+					</button>
+				</div>
+			</div>
+
+			<div class="pt-4 border-t border-zinc-800 space-y-2 text-xs">
+				<div class="font-semibold text-zinc-300">Jadwalkan ke Content Calendar (CG-INT-02)</div>
+				<div class="flex gap-2">
+					<input type="datetime-local" bind:value={scheduleDate} class="flex-1 rounded bg-zinc-900 border border-zinc-800 p-1.5" />
+					<button
+						type="button"
+						onclick={() => {
+							if (!doc || !scheduleDate) return;
+							const res = scheduleCarousel({
+								existing: calendarEntries,
+								carouselId: doc.id,
+								carouselTitle: doc.title,
+								scheduledFor: scheduleDate,
+								scheduledRevision: doc.revision
+							});
+							if (!res.ok) {
+								scheduleMessage = res.error;
+							} else {
+								calendarEntries = res.entries;
+								saveCalendar(res.entries);
+								scheduleMessage = 'Berhasil dijadwalkan!';
+							}
+						}}
+						class="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700"
+					>
+						Jadwalkan
+					</button>
+				</div>
+				{#if scheduleMessage}
+					<div class="text-indigo-300">{scheduleMessage}</div>
+				{/if}
+			</div>
+
+			<div class="pt-4 border-t border-zinc-800 space-y-2 text-xs">
+				<div class="font-semibold text-zinc-300">Input Performa Pasca-Publikasi (CG-INT-03)</div>
+				<div class="grid grid-cols-3 gap-2">
+					<label class="space-y-1">
+						<span class="text-zinc-400">Reach</span>
+						<input type="number" min="0" bind:value={perfReach} class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-zinc-400">Likes</span>
+						<input type="number" min="0" bind:value={perfLikes} class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-zinc-400">Saves</span>
+						<input type="number" min="0" bind:value={perfSaves} class="w-full rounded bg-zinc-900 border border-zinc-800 p-1.5" />
+					</label>
+				</div>
+				<button
+					type="button"
+					onclick={() => {
+						if (!doc || perfReach <= 0) return;
+						const next: PerformanceLog[] = [
+							{
+								id: uid('perf'),
+								carouselId: doc.id,
+								carouselTitle: doc.title,
+								publishedAt: new Date().toISOString(),
+								reach: perfReach,
+								likes: perfLikes,
+								comments: 0,
+								saves: perfSaves,
+								shares: 0
+							},
+							...perfLogs
+						];
+						perfLogs = next;
+						savePerformanceLogs(next);
+						scheduleMessage = 'Metrik performa tersimpan untuk rekomendasi AI.';
+					}}
+					class="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700"
+				>
+					Simpan Metrik
+				</button>
+			</div>
+		</div>
 	</div>
 {/if}
