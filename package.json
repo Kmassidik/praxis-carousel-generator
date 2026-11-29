@@ -1,0 +1,36 @@
+{
+	"name": "praxis-carousel-generator",
+	"private": true,
+	"version": "0.1.0",
+	"type": "module",
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"prepare": "svelte-kit sync || true",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"test": "bun test",
+		"test:watch": "vitest"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-auto": "^4.0.0",
+		"@sveltejs/adapter-node": "^5.2.12",
+		"@sveltejs/kit": "^2.17.3",
+		"@sveltejs/vite-plugin-svelte": "^5.0.3",
+		"@tailwindcss/vite": "^4.0.9",
+		"@types/node": "^22.13.5",
+		"svelte": "^5.20.2",
+		"svelte-check": "^4.1.4",
+		"tailwindcss": "^4.0.9",
+		"typescript": "^5.7.3",
+		"vite": "^6.1.1",
+		"vitest": "^3.0.7"
+	},
+	"dependencies": {
+		"html-to-image": "^1.11.13",
+		"jsonrepair": "^3.12.0",
+		"jszip": "^3.10.1",
+		"pdf-lib": "^1.17.1",
+		"zod": "^4.4.3"
+	}
+}
